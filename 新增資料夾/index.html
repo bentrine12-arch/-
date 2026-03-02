@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>Advanced Podcast Player</title>
+
+<style>
+*{
+    box-sizing:border-box;
+}
+
+body{
+    background:#000;
+    color:white;
+    font-family:sans-serif;
+    margin:0;
+    height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+
+.player{
+    width:95%;
+    max-width:1100px;
+    text-align:center;
+}
+
+h1{
+    margin-bottom:20px;
+}
+
+/* 等化器 */
+.equalizer{
+    display:flex;
+    justify-content:center;
+    align-items:flex-end;
+    height:300px;
+    margin-bottom:20px;
+    border:1px solid #222;
+    padding:10px;
+}
+
+.bar{
+    width:6px;
+    margin:0 2px;
+    background:lime;
+    transition:height 0.08s linear;
+}
+
+/* 控制列 */
+.controls{
+    margin:15px 0;
+}
+
+button{
+    padding:10px 20px;
+    margin:5px;
+    font-size:16px;
+    cursor:pointer;
+}
+
+input[type=range]{
+    width:80%;
+}
+
+.control-group{
+    margin:15px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="player">
+
+<h1>Advanced Podcast Player</h1>
+
+<audio id="audio" src="podcast.mp3"></audio>
+
+<div class="equalizer" id="equalizer"></div>
+
+<div class="controls">
+    <button onclick="rewind()">⏪ 倒轉</button>
+    <button onclick="togglePlay()">▶ / ⏸</button>
+    <button onclick="forward()">⏩ 快轉</button>
+</div>
+
+<div class="control-group">
+    <div>進度</div>
+    <input type="range" id="progress" value="0" min="0" max="100">
+</div>
+
+<div class="control-group">
+    <div>音量</div>
+    <input type="range" id="volume" min="0" max="1" step="0.01" value="1">
+</div>
+
+<div class="control-group">
+    <div>播放速度 (0.33x - 3x)</div>
+    <input type="range" id="speed" min="0.33" max="3" step="0.01" value="1">
+    <div id="speedDisplay">1.00x</div>
+</div>
+
+</div>
+
+<script>
+const audio = document.getElementById("audio");
+const progress = document.getElementById("progress");
+const volumeControl = document.getElementById("volume");
+const speedControl = document.getElementById("speed");
+const speedDisplay = document.getElementById("speedDisplay");
+
+let audioContext;
+let analyser;
+let source;
+let dataArray;
+
+const BAR_COUNT = 80;
+const eqContainer = document.getElementById("equalizer");
+
+for(let i=0;i<BAR_COUNT;i++){
+    const bar = document.createElement("div");
+    bar.classList.add("bar");
+    eqContainer.appendChild(bar);
+}
+
+const bars = document.querySelectorAll(".bar");
+
+function initAudio(){
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioContext.createAnalyser();
+    source = audioContext.createMediaElementSource(audio);
+
+    source.connect(analyser);
+    analyser.connect(audioContext.destination);
+
+    analyser.fftSize = 256;
+    dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+    animate();
+}
+
+async function togglePlay(){
+
+    if(!audioContext){
+        initAudio();
+    }
+
+    if(audioContext.state === "suspended"){
+        await audioContext.resume();
+    }
+
+    if(audio.paused){
+        await audio.play();
+    }else{
+        audio.pause();
+    }
+}
+
+function forward(){ audio.currentTime += 5; }
+function rewind(){ audio.currentTime -= 5; }
+
+function animate(){
+    requestAnimationFrame(animate);
+    if(!analyser) return;
+
+    analyser.getByteFrequencyData(dataArray);
+
+    for(let i=0;i<BAR_COUNT;i++){
+        let value = dataArray[i] || 0;
+        bars[i].style.height = (value * 2) + "px";
+    }
+}
+
+/* 進度條 */
+audio.addEventListener("timeupdate", ()=>{
+    if(audio.duration){
+        progress.value = (audio.currentTime / audio.duration) * 100;
+    }
+});
+
+progress.addEventListener("input", ()=>{
+    if(audio.duration){
+        audio.currentTime = (progress.value / 100) * audio.duration;
+    }
+});
+
+/* 音量 */
+volumeControl.addEventListener("input", ()=>{
+    audio.volume = volumeControl.value;
+});
+
+/* 播放速度 */
+speedControl.addEventListener("input", ()=>{
+    audio.playbackRate = speedControl.value;
+    speedDisplay.innerText = parseFloat(speedControl.value).toFixed(2) + "x";
+});
+
+/* 鍵盤控制（不會滾動畫面） */
+document.addEventListener("keydown", function(e){
+
+    const keys = ["ArrowRight","ArrowLeft","ArrowUp","ArrowDown"," "];
+
+    if(keys.includes(e.key)){
+        e.preventDefault();
+    }
+
+    if(e.key === "ArrowRight") forward();
+    if(e.key === "ArrowLeft") rewind();
+
+    if(e.key === "ArrowUp"){
+        let newSpeed = Math.min(3, audio.playbackRate + 0.1);
+        audio.playbackRate = newSpeed;
+        speedControl.value = newSpeed;
+        speedDisplay.innerText = newSpeed.toFixed(2) + "x";
+    }
+
+    if(e.key === "ArrowDown"){
+        let newSpeed = Math.max(0.33, audio.playbackRate - 0.1);
+        audio.playbackRate = newSpeed;
+        speedControl.value = newSpeed;
+        speedDisplay.innerText = newSpeed.toFixed(2) + "x";
+    }
+
+    if(e.key === " "){
+        togglePlay();
+    }
+
+});
+</script>
+
+</body>
+</html>
